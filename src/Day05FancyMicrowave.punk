@@ -1,0 +1,198 @@
+module Day05FancyMicrowave exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { threePresses : Int, fourDigits : Int }
+
+
+type Problem
+    = EmptyButtons
+    | InvalidButton Str
+
+
+type Button
+    = Append Int
+    | Multiply Int
+    | Divide Int
+    | Replace Int Int
+    | Octal
+    | Backspace
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    case String.lines input
+        |> List.concatMap (fn line = String.words (String.trim line)) of
+        [] ->
+            Err EmptyButtons
+
+        tokens ->
+            case fold tokens into (Ok []) with parseButton of
+                Err problem ->
+                    Err problem
+
+                Ok buttons ->
+                    short =
+                        fold
+                            [ 1
+                            , 2
+                            , 3
+                            ]
+                            into (Set.fromList [0]) with (fn _ seen = expand buttons seen)
+
+                    long =
+                        explore buttons [0] (Set.fromList [0])
+
+                    Ok
+                        { threePresses = List.sum (Set.toList short)
+                        , fourDigits = List.sum (Set.toList long)
+                        }
+
+
+parseButton : Str -> Result (List Button) Problem -> Result (List Button) Problem
+parseButton token parsed =
+    case parsed of
+        Err problem ->
+            Err problem
+
+        Ok buttons ->
+            case button token of
+                Nothing ->
+                    Err (InvalidButton token)
+
+                Just next ->
+                    Ok (List.prepend next buttons)
+
+
+button : Str -> Maybe Button
+button token =
+    case token of
+        "[oct]" ->
+            Just Octal
+
+        "[bksp]" ->
+            Just Backspace
+
+        _ ->
+            case Str.toUtf8 token of
+                [91, n, 93] ->
+                    Maybe.map Append (digit n)
+
+                [91, 42, n, 93] ->
+                    Maybe.map Multiply (digit n)
+
+                [91, 47, n, 93] ->
+                    if n == 48 then
+                        Nothing
+
+                    else
+                        Maybe.map Divide (digit n)
+
+                [91, a, 45, 62, b, 93] ->
+                    case (digit a, digit b) of
+                        (Just from, Just to) ->
+                            Just (Replace from to)
+
+                        _ ->
+                            Nothing
+
+                _ ->
+                    Nothing
+
+
+digit : U8 -> Maybe Int
+digit byte =
+    if byte >= 48 && byte <= 57 then
+        Just (U8.toI64 byte - 48)
+
+    else
+        Nothing
+
+
+press : Int -> Button -> Int
+press value key =
+    case key of
+        Append n ->
+            value * 10 + n
+
+        Multiply n ->
+            value * n
+
+        Divide n ->
+            value // n
+
+        Replace from to ->
+            String.fromInt value
+                |> String.replace (String.fromInt from) (String.fromInt to)
+                |> String.toInt
+                |> Maybe.withDefault 0
+
+        Octal ->
+            octalDigits value
+
+        Backspace ->
+            value // 10
+
+
+octalDigits : Int -> Int
+octalDigits value =
+    if value < 8 then
+        value
+
+    else
+        10 * octalDigits (value // 8) + modBy 8 value
+
+
+expand : List Button -> Set Int -> Set Int
+expand buttons seen =
+    fold value in Set.toList seen into expanded = seen
+        fold key in buttons into values = expanded
+            Set.insert (press value key) values
+
+
+type alias Search =
+    { pending : List Int, visited : Set Int }
+
+
+{-| Mark each value when queued so cycles and ignored presses never repeat work. -}
+explore : List Button -> List Int -> Set Int -> Set Int
+explore buttons pending visited =
+    case pending of
+        [] ->
+            visited
+
+        [value, ..rest] ->
+            next =
+                fold buttons into
+                    { pending = rest
+                    , visited
+                    }
+                    with (discover value)
+
+            explore buttons next.pending next.visited
+
+
+discover : Int -> Button -> Search -> Search
+discover value key search =
+    next =
+        press value key
+
+    if next > 9999 || Set.contains next search.visited then
+        search
+
+    else
+        { pending = List.prepend next search.pending
+        , visited = Set.insert next search.visited
+        }
+
+
+expect solve "[9] [*9] [/2] [1->9] [oct] [bksp]" == Ok { threePresses = 4268, fourDigits = 35332647 }
+
+
+expect solve "[9]\r\n" == Ok { threePresses = 1107, fourDigits = 11106 }
+
+
+expect press 0 (Replace 0 9) == 9
+
+
+expect solve "[/0]" == Err (InvalidButton "[/0]")

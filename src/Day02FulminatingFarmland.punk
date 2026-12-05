@@ -1,0 +1,111 @@
+module Day02FulminatingFarmland exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { distance : Int, maximum : Int }
+
+
+type Problem
+    = EmptyProgram
+    | InvalidWaypoint Int
+
+
+type alias Route =
+    { current : Int, distance : Int, count : Int, backward : Int }
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    program =
+        Str.toUtf8 (String.trim input)
+
+    if List.isEmpty program then
+        Err EmptyProgram
+
+    else
+        initial =
+            Ok { current = 0, distance = 0, count = 0, backward = 0 }
+
+        route =
+            fold program into initial with step
+
+        Result.map answers route
+
+
+step : U8 -> Result Route Problem -> Result Route Problem
+step byte result =
+    case result of
+        Err problem ->
+            Err problem
+
+        Ok route ->
+            case waypoint byte of
+                Nothing ->
+                    Err (InvalidWaypoint (route.count + 1))
+
+                Just next ->
+                    backward =
+                        modBy 6 (route.current - next)
+
+                    Ok
+                        { current = next
+                        , distance = route.distance + 6 - backward
+                        , count = route.count + 1
+                        , backward = max route.backward (modBy 6 (0 - next))
+                        }
+
+
+{-| Each instruction costs six minus its backward gap. Every arrangement must
+reach the farthest waypoint in the backward direction, which gives a lower
+bound on the sum of those gaps. Grouping instructions in backward order
+from red attains that bound, with zero gap for repeated colors.
+-}
+answers : Route -> Answers
+answers route =
+    { distance = route.distance, maximum = 6 * route.count - route.backward }
+
+
+waypoint : U8 -> Maybe Int
+waypoint byte =
+    case byte of
+        114 ->
+            Just 0 -- r
+
+        111 ->
+            Just 1 -- o
+
+        121 ->
+            Just 2 -- y
+
+        103 ->
+            Just 3 -- g
+
+        98 ->
+            Just 4 -- b
+
+        118 ->
+            Just 5 -- v
+
+        _ ->
+            Nothing
+
+
+expect solve "obbvb" == Ok { distance = 16, maximum = 25 }
+
+
+expect solve "roygbv" == Ok { distance = 11, maximum = 31 }
+
+
+expect solve "vbgyor" == Ok { distance = 30, maximum = 31 }
+
+
+expect solve "vvvvvv" == Ok { distance = 35, maximum = 35 }
+
+
+expect solve "rr" == Ok { distance = 12, maximum = 12 }
+
+
+expect solve "vx" == Err (InvalidWaypoint 2)
+
+
+expect solve " " == Err EmptyProgram

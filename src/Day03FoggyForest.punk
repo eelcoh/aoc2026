@@ -1,0 +1,133 @@
+module Day03FoggyForest exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { aligned : Int, all : Int }
+
+
+type Problem
+    = EmptyMap
+    | InvalidRow Int
+    | UnevenRow Int
+
+
+type alias Point =
+    (Int, Int)
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    rows =
+        String.trim input
+            |> String.lines
+            |> List.map (fn row = Str.toUtf8 (String.trimRight row))
+
+    case rows of
+        [first, ..] ->
+            if List.isEmpty first then
+                Err EmptyMap
+
+            else
+                parseTrees (List.length first) rows
+                    |> Result.map countSquares
+
+        [] ->
+            Err EmptyMap
+
+
+parseTrees : Int -> List (List U8) -> Result (List Point) Problem
+parseTrees width rows =
+    indexed =
+        List.indexedMap (fn y cells = (y, cells)) rows
+
+    fold indexed into (Ok []) with (rowTrees width)
+
+
+rowTrees : Int -> (Int, List U8) -> Result (List Point) Problem -> Result (List Point) Problem
+rowTrees width (y, cells) result =
+    case result of
+        Err problem ->
+            Err problem
+
+        Ok trees ->
+            if not (List.all (fn cell = cell == 35 || cell == 46) cells) then
+                Err (InvalidRow (y + 1))
+
+            else if List.length cells /= width then
+                Err (UnevenRow (y + 1))
+
+            else
+                points =
+                    List.indexedMap
+                        (fn x cell =
+                            if cell == 35 then
+                                Ok (x, y)
+
+                            else
+                                Err Ground
+                        )
+                        cells
+                        |> List.filterMap identity
+
+                Ok (points ++ trees)
+
+
+countSquares : List Point -> Answers
+countSquares points =
+    trees =
+        Set.fromList points
+
+    initial =
+        { aligned = 0, all = 0 }
+
+    fold start in points into totals = initial
+        fold points into totals with (countEdge trees start)
+
+
+{-| Every square has exactly one clockwise edge that goes right and either
+stays level or goes down. Rotate that edge by 90 degrees to find the other
+two corners. Level edges identify the grid-aligned squares.
+-}
+countEdge : Set Point -> Point -> Point -> Answers -> Answers
+countEdge trees (x, y) (endX, endY) totals =
+    dx =
+        endX - x
+
+    dy =
+        endY - y
+
+    if dx > 0 && dy >= 0
+        && Set.contains (x - dy, y + dx) trees
+        && Set.contains (endX - dy, endY + dx) trees then
+        aligned =
+            if dy == 0 then
+                totals.aligned + 1
+
+            else
+                totals.aligned
+
+        { aligned, all = totals.all + 1 }
+
+    else
+        totals
+
+
+expect solve "#.#.#\n.....\n#.#.#\n.....\n#.#.#" == Ok { aligned = 5, all = 6 }
+
+
+expect solve "#####\n#####\n#####\n#####\n#####" == Ok { aligned = 30, all = 50 }
+
+
+expect solve "#######\n#######\n#######\n#######\n#######\n#######\n#######" == Ok { aligned = 91, all = 196 }
+
+
+expect solve ".#.\r\n#.#\r\n.#.\r\n" == Ok { aligned = 0, all = 1 }
+
+
+expect solve "" == Err EmptyMap
+
+
+expect solve "#.\nob" == Err (InvalidRow 2)
+
+
+expect solve "##\n#" == Err (UnevenRow 2)

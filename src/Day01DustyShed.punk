@@ -1,0 +1,127 @@
+module Day01DustyShed exposing (Answers, Part, Frequency, Problem, solve)
+
+
+type alias Frequency =
+    { id : Int, count : Int }
+
+
+type alias Part =
+    { entries : List Frequency, product : Int }
+
+
+type alias Answers =
+    { most : Part, least : Part }
+
+
+type Problem
+    = InvalidId Int
+    | TooFewIds
+
+
+{-| Rank only IDs present in the inventory. Break frequency ties by smaller ID. -}
+solve : Str -> Result Answers Problem
+solve input =
+    counts =
+        String.lines input
+            |> List.indexedMap (fn index line = (index + 1, String.trim line))
+            |> List.foldl countLine (Ok Dict.empty)
+
+    case counts of
+        Err problem ->
+            Err problem
+
+        Ok inventory ->
+            rank inventory
+
+
+countLine : (Int, Str) -> Result (Dict Int Int) Problem -> Result (Dict Int Int) Problem
+countLine (lineNumber, text) counts =
+    case counts of
+        Err problem ->
+            Err problem
+
+        Ok inventory ->
+            if String.isEmpty text then
+                Ok inventory
+
+            else
+                case String.toInt text of
+                    Just id ->
+                        count =
+                            Result.withDefault 0 (Dict.get id inventory)
+
+                        Ok (Dict.insert id (count + 1) inventory)
+
+                    Nothing ->
+                        Err (InvalidId lineNumber)
+
+
+rank : Dict Int Int -> Result Answers Problem
+rank counts =
+    entries =
+        Dict.toList counts |> List.map (fn (id, count) = { id, count })
+
+    if List.length entries < 3 then
+        Err TooFewIds
+
+    else
+        Ok
+            { most =
+                List.sortWith
+                    (fn a b = byCount (compare b.count a.count) a b)
+                    entries
+                    |> selectThree
+            , least =
+                List.sortWith
+                    (fn a b = byCount (compare a.count b.count) a b)
+                    entries
+                    |> selectThree
+            }
+
+
+selectThree : List Frequency -> Part
+selectThree ranked =
+    entries =
+        List.take 3 ranked
+
+    product =
+        List.foldl (fn entry total = entry.id * total) 1 entries
+
+    { entries, product }
+
+
+byCount : Order -> Frequency -> Frequency -> Order
+byCount order a b =
+    if order == EQ then
+        compare a.id b.id
+
+    else
+        order
+
+
+expect
+    solve "9\r\n9\r\n5\r\n5\r\n3\r\n1\r\n" ==
+        Ok
+            { most =
+                { entries =
+                    [ { id = 5, count = 2 }
+                    , { id = 9, count = 2 }
+                    , { id = 1, count = 1 }
+                    ]
+                , product = 45
+                }
+            , least =
+                { entries =
+                    [ { id = 1, count = 1 }
+                    , { id = 3, count = 1 }
+                    , { id = 5, count = 2 }
+                    ]
+                , product = 15
+                }
+            }
+
+
+expect solve "3\n\nx\n9" == Err (InvalidId 3)
+
+
+expect solve "2\n2\n3" == Err TooFewIds

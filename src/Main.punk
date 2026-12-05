@@ -1,0 +1,341 @@
+module Main exposing (Model, Msg, main)
+
+import Platform.Tui
+import Platform.Cmd
+import Platform.Sub
+import Platform.View
+import Platform.File
+import Day01DustyShed
+import Day02FulminatingFarmland
+import Day03FoggyForest
+import Day04PerilousPier
+import Day05FancyMicrowave
+
+
+type alias Model =
+    { day : Day, path : Str, screen : Screen, fallback : Bool }
+
+
+type Day
+    = Day1
+    | Day2
+    | Day3
+    | Day4
+    | Day5
+
+
+type Screen
+    = Reading
+    | Failed Str
+    | Inventory Day01DustyShed.Answers
+    | Route Day02FulminatingFarmland.Answers
+    | Forest Day03FoggyForest.Answers
+    | Pier Day04PerilousPier.Answers
+    | Microwave Day05FancyMicrowave.Answers
+
+
+type Msg
+    = Pressed Tui.Key
+    | Loaded Str (Result Str Str)
+
+
+main =
+    { init = init, update = update, view = view, subscriptions = subscriptions }
+
+
+init : (Model, Cmd Msg)
+init =
+    load Day1 False True
+
+
+inputPath : Day -> Bool -> Str
+inputPath day example =
+    number =
+        case day of
+            Day1 ->
+                "01"
+
+            Day2 ->
+                "02"
+
+            Day3 ->
+                "03"
+
+            Day4 ->
+                "04"
+
+            Day5 ->
+                "05"
+
+    suffix =
+        if example then
+            "-example"
+
+        else
+            ""
+
+    "input/day${number}${suffix}.txt"
+
+
+load : Day -> Bool -> Bool -> (Model, Cmd Msg)
+load day example fallback =
+    path =
+        inputPath day example
+
+    ( { day, path, screen = Reading, fallback }
+    , File.read path (fn result = Loaded path result)
+    )
+
+
+update : Msg -> Model -> (Model, Cmd Msg)
+update msg model =
+    case msg of
+        Pressed (Char "q") ->
+            (model, Cmd.quit)
+
+        Pressed Esc ->
+            (model, Cmd.quit)
+
+        Pressed (Ctrl "c") ->
+            (model, Cmd.quit)
+
+        Pressed (Char "1") ->
+            load Day1 False True
+
+        Pressed (Char "2") ->
+            load Day2 False True
+
+        Pressed (Char "3") ->
+            load Day3 False True
+
+        Pressed (Char "4") ->
+            load Day4 False True
+
+        Pressed (Char "5") ->
+            load Day5 False True
+
+        Pressed (Char "r") ->
+            load model.day False False
+
+        Pressed (Char "e") ->
+            load model.day True False
+
+        Pressed _ ->
+            (model, Cmd.none)
+
+        Loaded path result ->
+            if path == model.path then
+                finishLoad result model
+
+            else
+                (model, Cmd.none)
+
+
+finishLoad : Result Str Str -> Model -> (Model, Cmd Msg)
+finishLoad result model =
+    case result of
+        Err why ->
+            missing =
+                why == model.path || String.contains "No such file or directory" why
+
+            if model.fallback && missing then
+                load model.day True False
+
+            else
+                message =
+                    if model.path == inputPath model.day False && missing then
+                        "Save your personal input as ${model.path}. Press e for the example."
+
+                    else
+                        why
+
+                ( { model | screen = Failed message, fallback = False }
+                , Cmd.none
+                )
+
+        Ok text ->
+            ( { model | screen = solve model.day text, fallback = False }
+            , Cmd.none
+            )
+
+
+solve : Day -> Str -> Screen
+solve day text =
+    case day of
+        Day1 ->
+            solveInventory text
+
+        Day2 ->
+            case Day02FulminatingFarmland.solve text of
+                Ok answers ->
+                    Route answers
+
+                Err EmptyProgram ->
+                    Failed "The robot program is empty."
+
+                Err (InvalidWaypoint position) ->
+                    Failed "Invalid waypoint at position ${String.fromInt position}."
+
+        Day3 ->
+            case Day03FoggyForest.solve text of
+                Ok answers ->
+                    Forest answers
+
+                Err EmptyMap ->
+                    Failed "The forest map is empty."
+
+                Err (InvalidRow row) ->
+                    Failed "Expected only # and . on row ${String.fromInt row}."
+
+                Err (UnevenRow row) ->
+                    Failed "Row ${String.fromInt row} has a different width."
+
+        Day4 ->
+            case Day04PerilousPier.solve text of
+                Ok answers ->
+                    Pier answers
+
+                Err EmptyBarcodes ->
+                    Failed "The barcode list is empty."
+
+                Err (InvalidBarcode line) ->
+                    Failed "Expected a barcode on line ${String.fromInt line}."
+
+        Day5 ->
+            case Day05FancyMicrowave.solve text of
+                Ok answers ->
+                    Microwave answers
+
+                Err EmptyButtons ->
+                    Failed "The button list is empty."
+
+                Err (InvalidButton token) ->
+                    Failed "Invalid button ${token}."
+
+
+solveInventory : Str -> Screen
+solveInventory text =
+    case Day01DustyShed.solve text of
+        Ok answers ->
+            Inventory answers
+
+        Err (InvalidId line) ->
+            Failed "Expected an integer ID on line ${String.fromInt line}."
+
+        Err TooFewIds ->
+            Failed "The inventory needs at least three distinct IDs."
+
+
+subscriptions : Model -> Sub Msg
+subscriptions _ =
+    Sub.onKey Pressed
+
+
+view : Model -> View
+view model =
+    View.column
+        [ View.height
+            1
+            (View.paragraph
+                [[View.span [View.bold, View.fg Cyan] (dayTitle model.day)]]
+            )
+        , View.height
+            1
+            (View.paragraph [[View.span [View.dim] (sourceLabel model)]])
+        , body model.screen
+        , View.height 1 (View.text "1–5  Day    r  Load input    e  Example    q  Quit")
+        ]
+
+
+dayTitle : Day -> Str
+dayTitle day =
+    case day of
+        Day1 ->
+            "Advent of Code 2026  /  Day 1  /  Dusty Shed"
+
+        Day2 ->
+            "Advent of Code 2026  /  Day 2  /  Fulminating Farmland"
+
+        Day3 ->
+            "Advent of Code 2026  /  Day 3  /  Foggy Forest"
+
+        Day4 ->
+            "Advent of Code 2026  /  Day 4  /  Perilous Pier"
+
+        Day5 ->
+            "Advent of Code 2026  /  Day 5  /  Fancy Microwave"
+
+
+sourceLabel : Model -> Str
+sourceLabel model =
+    if model.path == inputPath model.day True then
+        "Example · Save personal input as ${inputPath model.day False}"
+
+    else
+        model.path
+
+
+body : Screen -> View
+body screen =
+    case screen of
+        Reading ->
+            View.text "Reading input…"
+
+        Failed why ->
+            View.paragraph
+                [[View.span [View.fg Yellow] "Could not load input"], [View.plain why]]
+
+        Inventory answers ->
+            View.column
+                [ View.height 7 (part "Part 1 · Most common" answers.most)
+                , View.height 7 (part "Part 2 · Least common" answers.least)
+                ]
+
+        Route answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Program distance" answers.distance)
+                , View.height 3 (answerBlock "Part 2 · Maximum distance" answers.maximum)
+                ]
+
+        Forest answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Grid-aligned squares" answers.aligned)
+                , View.height 3 (answerBlock "Part 2 · All squares" answers.all)
+                ]
+
+        Pier answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Separate barcodes" answers.separate)
+                , View.height 3 (answerBlock "Part 2 · Combined barcode" answers.combined)
+                ]
+
+        Microwave answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Up to three presses" answers.threePresses)
+                , View.height 3 (answerBlock "Part 2 · Four-digit display" answers.fourDigits)
+                ]
+
+
+answerBlock : Str -> Int -> View
+answerBlock label total =
+    View.block label
+        (View.paragraph
+            [[View.span [View.bold, View.fg Green] (String.fromInt total)]]
+        )
+
+
+part : Str -> Day01DustyShed.Part -> View
+part title answer =
+    View.block title
+        (View.paragraph
+            ([ [View.span [View.bold, View.fg Green] (String.fromInt answer.product)]
+                , [View.plain ""]
+                ]
+                    ++ List.map frequencyLine answer.entries
+            )
+        )
+
+
+frequencyLine : Day01DustyShed.Frequency -> View.Line
+frequencyLine entry =
+    [View.plain "ID ${String.fromInt entry.id}", View.span [View.dim] "  × ${String.fromInt entry.count} crates"]

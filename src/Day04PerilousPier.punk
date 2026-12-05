@@ -1,0 +1,102 @@
+module Day04PerilousPier exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { separate : Int, combined : Int }
+
+
+type Problem
+    = EmptyBarcodes
+    | InvalidBarcode Int
+
+
+type alias KnownColor =
+    (Int, U8)
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    barcodes =
+        String.trim input
+            |> String.lines
+            |> List.map (fn line = Str.toUtf8 (String.trimRight line))
+
+    case barcodes of
+        [] ->
+            Err EmptyBarcodes
+
+        [[]] ->
+            Err EmptyBarcodes
+
+        _ ->
+            validation =
+                List.indexedMap
+                    (fn index barcode = (index + 1, barcode))
+                    barcodes
+                    |> List.findFirst (fn (_, barcode) = not (valid barcode))
+
+            case validation of
+                Ok (line, _) ->
+                    Err (InvalidBarcode line)
+
+                Err _ ->
+                    { separate = List.sum (List.map shortestPeriod barcodes)
+                    , combined =
+                        shortestPeriod (List.concatMap identity barcodes)
+                    }
+                        |> Ok
+
+
+valid : List U8 -> Bool
+valid barcode =
+    not (List.isEmpty barcode)
+        && List.all
+            (fn color = List.member color [63, 114, 111, 121, 103, 98, 118])
+            barcode
+
+
+shortestPeriod : List U8 -> Int
+shortestPeriod barcode =
+    known =
+        List.indexedMap (fn position color = (position, color)) barcode
+            |> List.filter (fn (_, color) = color /= 63)
+
+    List.range 1 (List.length barcode)
+        |> List.findFirst (fn period = matches period known Dict.empty)
+        |> Result.withDefault (List.length barcode)
+
+
+{-| Positions with the same remainder share an instruction. Unknown colors
+impose no constraint; conflicting known colors rule out this period.
+-}
+matches : Int -> List KnownColor -> Dict Int U8 -> Bool
+matches period known slots =
+    case known of
+        [] ->
+            True
+
+        [(position, color), ..remaining] ->
+            slot =
+                modBy period position
+
+            case Dict.get slot slots of
+                Ok previous ->
+                    previous == color && matches period remaining slots
+
+                Err _ ->
+                    matches period remaining (Dict.insert slot color slots)
+
+
+expect solve "rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???" == Ok { separate = 16, combined = 29 }
+
+
+expect solve "r??g" == Ok { separate = 2, combined = 2 }
+
+
+expect solve "??\r\n???" == Ok { separate = 2, combined = 1 }
+
+
+expect solve "r?\nx" == Err (InvalidBarcode 2)
+
+
+expect solve " " == Err EmptyBarcodes

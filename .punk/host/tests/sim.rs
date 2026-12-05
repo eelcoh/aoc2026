@@ -1,0 +1,138 @@
+use std::time::UNIX_EPOCH;
+
+use ambit_caps_sim::SimDir;
+use ambit_tui_sim::{Sim, SimClock};
+
+const EXAMPLE: &str = include_str!("../../../input/day01-example.txt");
+
+fn start(folder: SimDir) -> Sim<punk_tui::App> {
+    let clock = SimClock::at(UNIX_EPOCH);
+    Sim::new(aoc::init(folder, clock.clone()), clock, 56, 20)
+}
+
+#[test]
+fn shows_both_example_answers() {
+    let folder = SimDir::new();
+    folder.file("input/day01-example.txt", EXAMPLE);
+    let mut sim = start(folder);
+
+    let screen = sim.screen();
+    for text in [
+        "Save personal input as input/day01.txt",
+        "Part 1",
+        "186276",
+        "Part 2",
+        "193050",
+    ] {
+        assert!(screen.contains(text), "{screen}");
+    }
+
+    sim.key('r');
+    assert!(
+        sim.screen()
+            .contains("Save your personal input as input/day01.txt.")
+    );
+    sim.key('e');
+    assert!(sim.screen().contains("186276"));
+
+    sim.key('q');
+    assert!(sim.quit());
+}
+
+#[test]
+fn reports_missing_and_invalid_input_then_reloads() {
+    let folder = SimDir::new();
+    let mut sim = start(folder.clone());
+    assert!(sim.screen().contains("Could not load input"));
+
+    folder.file("input/day01.txt", "2\nwrong\n3");
+    sim.key('r');
+    assert!(sim.screen().contains("Expected an integer ID on line 2."));
+
+    folder.file("input/day01.txt", "2\n5\n2\n3\n2\n5\n7\n");
+    sim.key('r');
+    let screen = sim.screen();
+    assert!(screen.contains("30"), "{screen}");
+    assert!(screen.contains("105"), "{screen}");
+}
+
+#[test]
+fn switches_days_and_solves_the_robot_program() {
+    let folder = SimDir::new();
+    folder.file("input/day01-example.txt", EXAMPLE);
+    folder.file("input/day02.txt", "roygbv");
+    folder.file(
+        "input/day02-example.txt",
+        include_str!("../../../input/day02-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('2');
+    let screen = sim.screen();
+    for text in ["Fulminating Farmland", "input/day02.txt", "│11", "│31"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+
+    sim.key('e');
+    let screen = sim.screen();
+    assert!(screen.contains("│16"), "{screen}");
+    assert!(screen.contains("│25"), "{screen}");
+
+    sim.key('1');
+    assert!(sim.screen().contains("186276"));
+}
+
+#[test]
+fn counts_aligned_and_rotated_squares() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day03-example.txt",
+        include_str!("../../../input/day03-example.txt"),
+    );
+    let mut sim = start(folder.clone());
+
+    sim.key('3');
+    let screen = sim.screen();
+    for text in ["Foggy Forest", "Example", "│30", "│50"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+
+    folder.file("input/day03.txt", ".#.\n#.#\n.#.\n");
+    sim.key('r');
+    let screen = sim.screen();
+    for text in ["input/day03.txt", "│0", "│1"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn shows_the_separate_and_combined_barcode_costs() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day04-example.txt",
+        include_str!("../../../input/day04-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('4');
+    let screen = sim.screen();
+    for text in ["Perilous Pier", "Example", "│16", "│29"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn shows_the_microwave_sums() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day05-example.txt",
+        include_str!("../../../input/day05-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('5');
+    let screen = sim.screen();
+    for text in ["Fancy Microwave", "Example", "│4268", "│35332647"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
