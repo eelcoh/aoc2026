@@ -1,0 +1,280 @@
+module Day06ObscuredAirfield exposing (Answers, Problem, solve)
+
+
+type alias Point =
+    (Int, Int)
+
+
+type alias Graph =
+    Dict Int (Set Int)
+
+
+type alias Distances =
+    Dict Int Int
+
+
+type alias Answers =
+    { center : Int, target : Point }
+
+
+type Problem
+    = InvalidWire Int
+    | InvalidGrid
+    | UnorientedGrid
+
+
+solve : Bool -> Str -> Result Answers Problem
+solve example input =
+    lines =
+        String.trim input
+            |> String.lines
+            |> List.indexedMap (fn index line = (index + 1, String.trim line))
+
+    graph =
+        try (fold lines into (Ok Dict.empty) with readWire)
+
+    (center, points) =
+        try (layout graph)
+
+    target =
+        if example then
+            locate points 7 [(1, (11, 20)), (2, (10, 22)), (3, (12, 20))]
+
+        else
+            locate points 2026 [(1, (47, 30)), (2, (29, 59)), (3, (56, 35))]
+
+    Result.map (fn point = { center, target = point }) target
+
+
+readWire : (Int, Str) -> Result Graph Problem -> Result Graph Problem
+readWire (number, line) result =
+    graph =
+        try result
+
+    case String.split "-" line of
+        [source, destinations] ->
+            case String.toInt source of
+                Just from ->
+                    links =
+                        String.split "," destinations
+
+                    fold links into (Ok graph) with (addWire number from)
+
+                Nothing ->
+                    Err (InvalidWire number)
+
+        _ ->
+            Err (InvalidWire number)
+
+
+addWire : Int -> Int -> Str -> Result Graph Problem -> Result Graph Problem
+addWire number from destination result =
+    graph =
+        try result
+
+    case String.toInt destination of
+        Just to ->
+            Ok (connect to from (connect from to graph))
+
+        Nothing ->
+            Err (InvalidWire number)
+
+
+connect : Int -> Int -> Graph -> Graph
+connect from to graph =
+    neighbors =
+        Dict.get from graph |> Result.withDefault Set.empty
+
+    Dict.insert from (Set.insert to neighbors) graph
+
+
+layout : Graph -> Result (Int, List (Int, Point)) Problem
+layout graph =
+    corners =
+        Dict.toList graph
+            |> List.filter (fn (_, neighbors) = Set.len neighbors == 2)
+            |> List.map .0
+
+    case corners of
+        [a, b, c, d] ->
+            fromA =
+                distances graph a
+
+            if Dict.len fromA /= Dict.len graph then
+                Err InvalidGrid
+
+            else
+                case List.sortWith (fn (_, left) (_, right) = compare left right)
+                    (List.filterMap (fn corner = Result.map (fn distance = (corner, distance)) (Dict.get corner fromA)) [b, c, d]) of
+                    [(adjacent, span), (_, otherSpan), (_, diagonal)] ->
+                        if span /= otherSpan
+                            || diagonal /= 2 * span
+                            || modBy 2 span /= 0
+                            || Dict.len graph /= fromInt ((span + 1) * (span + 1)) then
+                            Err InvalidGrid
+
+                        else
+                            positionLights span fromA (distances graph adjacent)
+
+                    _ ->
+                        Err InvalidGrid
+
+        _ ->
+            Err InvalidGrid
+
+
+distances : Graph -> Int -> Distances
+distances graph start =
+    visitLayer graph 1 [start] (Dict.insert start 0 Dict.empty)
+
+
+visitLayer : Graph -> Int -> List Int -> Distances -> Distances
+visitLayer graph depth frontier seen =
+    case frontier of
+        [] ->
+            seen
+
+        _ ->
+            next =
+                fold frontier into
+                    { seen
+                    , frontier = []
+                    }
+                    with (visitNeighbors graph depth)
+
+            visitLayer graph (depth + 1) next.frontier next.seen
+
+
+type alias Layer =
+    { seen : Distances, frontier : List Int }
+
+
+visitNeighbors : Graph -> Int -> Int -> Layer -> Layer
+visitNeighbors graph depth light layer =
+    neighbors =
+        Dict.get light graph |> Result.withDefault Set.empty |> Set.toList
+
+    fold neighbor in neighbors into next = layer
+        if Dict.contains neighbor next.seen then
+            next
+
+        else
+            { seen = Dict.insert neighbor depth next.seen
+            , frontier = List.prepend neighbor next.frontier
+            }
+
+
+{-| For adjacent corners, dA = x + y and dB = span - x + y. -}
+positionLights : Int -> Distances -> Distances -> Result (Int, List (Int, Point)) Problem
+positionLights span fromA fromB =
+    points =
+        Dict.toList fromA
+            |> List.filterMap (fn (light, a) =
+                Dict.get light fromB
+                    |> Result.map
+                        (fn b =
+                            (light, ((a - b + span) // 2, (a + b - span) // 2))
+                        )
+            )
+
+    middle =
+        span // 2
+
+    case List.findFirst (fn (_, point) = point == (middle, middle)) points of
+        Ok (light, _) ->
+            Ok (light, points)
+
+        Err _ ->
+            Err InvalidGrid
+
+
+locate : List (Int, Point) -> Int -> List (Int, Point) -> Result Point Problem
+locate points target pins =
+    positions =
+        Dict.fromList points
+
+    case (pins, Dict.get target positions) of
+        ([(anchor, expected), ..], Ok targetPoint) ->
+            case Dict.get anchor positions of
+                Ok origin ->
+                    candidates =
+                        List.range 0 7
+                            |> List.filter
+                                (fn symmetry =
+                                    List.all
+                                        (matchesPin
+                                            positions
+                                            symmetry
+                                            origin
+                                            expected
+                                        )
+                                        pins
+                                )
+                            |> List.map
+                                (fn symmetry =
+                                    orient symmetry origin expected targetPoint
+                                )
+                            |> Set.fromList
+                            |> Set.toList
+
+                    case candidates of
+                        [point] ->
+                            Ok point
+
+                        _ ->
+                            Err UnorientedGrid
+
+                Err _ ->
+                    Err UnorientedGrid
+
+        _ ->
+            Err UnorientedGrid
+
+
+matchesPin : Dict Int Point -> Int -> Point -> Point -> (Int, Point) -> Bool
+matchesPin positions symmetry origin expected (light, point) =
+    case Dict.get light positions of
+        Ok local ->
+            orient symmetry origin expected local == point
+
+        Err _ ->
+            False
+
+
+{-| Try both axis orders and both signs for each axis, then align the anchor. -}
+orient : Int -> Point -> Point -> Point -> Point
+orient symmetry (originX, originY) (anchorX, anchorY) (x, y) =
+    dx =
+        x - originX
+
+    dy =
+        y - originY
+
+    (u, v) =
+        if symmetry < 4 then
+            (dx, dy)
+
+        else
+            (dy, dx)
+
+    signX =
+        if modBy 2 symmetry == 0 then
+            1
+
+        else
+            -1
+
+    signY =
+        if modBy 4 symmetry < 2 then
+            1
+
+        else
+            -1
+
+    (anchorX + signX * u, anchorY + signY * v)
+
+
+expect solve True "7-8\n6-9,8\n1-4,6\n5-7,6,2\n9-2,4\n3-1\n8-3" == Ok { center = 6, target = (12, 22) }
+
+
+expect solve True "1-2,no" == Err (InvalidWire 1)

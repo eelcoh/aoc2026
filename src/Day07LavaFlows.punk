@@ -1,0 +1,250 @@
+module Day07LavaFlows exposing (Answers, Problem, solve)
+
+
+type alias Point =
+    (Int, Int)
+
+
+type alias Answers =
+    { shovel : Point, marked : Maybe Point }
+
+
+type Problem
+    = InvalidInstruction Int
+    | InconsistentInstructions
+    | UnknownShovel
+
+
+type alias Equation =
+    { terms : Dict Str Int, x : Int, y : Int }
+
+
+type alias Basis =
+    Dict Str Equation
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    lines =
+        String.trim input
+            |> String.lines
+            |> List.indexedMap (fn i line = (i + 1, line))
+
+    equations =
+        try (fold lines into (Ok []) with parseLine)
+
+    shovel =
+        try (findLocation "SHOVEL" equations)
+
+    marked =
+        try (findLocation "X" equations)
+
+    case shovel of
+        Just point ->
+            Ok { shovel = point, marked }
+
+        Nothing ->
+            Err UnknownShovel
+
+
+parseLine : (Int, Str) -> Result (List Equation) Problem -> Result (List Equation) Problem
+parseLine (number, line) parsed =
+    equations =
+        try parsed
+
+    case instruction (String.words (String.trim line)) of
+        Just next ->
+            Ok (List.prepend next equations)
+
+        Nothing ->
+            Err (InvalidInstruction number)
+
+
+instruction : List Str -> Maybe Equation
+instruction words =
+    case words of
+        [name, "is", "at", coordinates] ->
+            Maybe.map (equation [(name, 1)]) (parsePoint coordinates)
+
+        [name, "is", offset, "from", base] ->
+            Maybe.map (equation [(name, 1), (base, -1)]) (parsePoint offset)
+
+        [name, "is", "between", left, "and", right] ->
+            Just (equation [(name, 2), (left, -1), (right, -1)] (0, 0))
+
+        _ ->
+            Nothing
+
+
+parsePoint : Str -> Maybe Point
+parsePoint text =
+    case String.split "," text of
+        [x, y] ->
+            case (String.toInt x, String.toInt y) of
+                (Just a, Just b) ->
+                    Just (a, b)
+
+                _ ->
+                    Nothing
+
+        _ ->
+            Nothing
+
+
+equation : List (Str, Int) -> Point -> Equation
+equation terms (x, y) =
+    { terms =
+        fold terms into Dict.empty with (fn (name, value) values = addTerm name value values)
+    , x, y
+    }
+
+
+addTerm : Str -> Int -> Dict Str Int -> Dict Str Int
+addTerm name value terms =
+    total =
+        value + Result.withDefault 0 (Dict.get name terms)
+
+    if total == 0 then
+        Dict.remove name terms
+
+    else
+        Dict.insert name total terms
+
+
+findLocation : Str -> List Equation -> Result (Maybe Point) Problem
+findLocation target equations =
+    basis =
+        try (fold equations into (Ok Dict.empty) with (insertEquation target))
+
+    case Dict.get target basis of
+        Ok row ->
+            case Dict.get target row.terms of
+                Ok factor ->
+                    if modBy (magnitude factor) row.x == 0
+                        && modBy (magnitude factor) row.y == 0 then
+                        Ok (Just (row.x // factor, row.y // factor))
+
+                    else
+                        Ok Nothing
+
+                Err _ ->
+                    Ok Nothing
+
+        Err _ ->
+            Ok Nothing
+
+
+{-| Eliminate existing pivots. Reserve the target as a pivot until it is
+the only term left, so its row is independent of any free variables.
+-}
+insertEquation : Str -> Equation -> Result Basis Problem -> Result Basis Problem
+insertEquation target row result =
+    basis =
+        try result
+
+    terms =
+        Dict.toList row.terms
+
+    case List.findFirst (fn (name, _) = Dict.contains name basis) terms of
+        Ok (name, factor) ->
+            case Dict.get name basis of
+                Ok pivot ->
+                    insertEquation
+                        target
+                        (eliminate name factor pivot row)
+                        (Ok basis)
+
+                Err _ ->
+                    Err InconsistentInstructions
+
+        Err _ ->
+            case List.findFirst (fn (name, _) = name /= target) terms of
+                Ok (name, _) ->
+                    Ok (Dict.insert name row basis)
+
+                Err _ ->
+                    case terms of
+                        [] ->
+                            if row.x == 0 && row.y == 0 then
+                                Ok basis
+
+                            else
+                                Err InconsistentInstructions
+
+                        _ ->
+                            Ok (Dict.insert target row basis)
+
+
+eliminate : Str -> Int -> Equation -> Equation -> Equation
+eliminate name factor pivot row =
+    pivotFactor =
+        Result.withDefault 1 (Dict.get name pivot.terms)
+
+    common =
+        gcd (magnitude factor) (magnitude pivotFactor)
+
+    left =
+        pivotFactor // common
+
+    right =
+        factor // common
+
+    scaled =
+        Dict.map (fn _ value = left * value) row.terms
+
+    terms =
+        Dict.fold
+            (fn key value values = addTerm key (0 - right * value) values)
+            scaled
+            pivot.terms
+
+    normalize
+        { terms
+        , x = left * row.x - right * pivot.x
+        , y = left * row.y - right * pivot.y
+        }
+
+
+normalize : Equation -> Equation
+normalize row =
+    divisor =
+        Dict.fold
+            (fn _ value common = gcd common (magnitude value))
+            (gcd (magnitude row.x) (magnitude row.y))
+            row.terms
+
+    if divisor <= 1 then
+        row
+
+    else
+        { terms = Dict.map (fn _ value = value // divisor) row.terms
+        , x = row.x // divisor
+        , y = row.y // divisor
+        }
+
+
+gcd : Int -> Int -> Int
+gcd a b =
+    if b == 0 then
+        a
+
+    else
+        gcd b (modBy b a)
+
+
+expect solve "SHOVEL is +2,-3 from A\nA is at 10,20\nX is between B and A\nB is +4,+6 from X" == Ok { shovel = (12, 17), marked = Just (14, 26) }
+
+
+expect solve "SHOVEL is at 1,2\nX is +0,-0 from Y" == Ok { shovel = (1, 2), marked = Nothing }
+
+
+expect solve "SHOVEL is at 1,2\nSHOVEL is at 2,2" == Err InconsistentInstructions
+
+
+magnitude : Int -> Int
+magnitude value =
+    if value < 0 then
+        0 - value
+
+    else
+        value

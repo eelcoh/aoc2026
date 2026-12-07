@@ -136,3 +136,45 @@ fn shows_the_microwave_sums() {
         assert!(screen.contains(text), "{screen}");
     }
 }
+
+#[test]
+fn shows_the_center_and_oriented_airfield_coordinates() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day06-example.txt",
+        include_str!("../../../input/day06-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('6');
+    let screen = sim.screen();
+    for text in ["Obscured Airfield", "│6", "│12,22"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn shows_the_shovel_and_solves_coupled_location_rules() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day07-example.txt",
+        include_str!("../../../input/day07-example.txt"),
+    );
+    let mut sim = start(folder.clone());
+
+    sim.key('7');
+    let screen = sim.screen();
+    for text in ["Lava Flows", "│10185,13797", "X is undetermined"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+
+    folder.file(
+        "input/day07.txt",
+        "SHOVEL is +2,-3 from A\nA is at 10,20\nX is between B and A\nB is +4,+6 from X",
+    );
+    sim.key('r');
+    let screen = sim.screen();
+    for text in ["│12,17", "│14,26"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}

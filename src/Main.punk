@@ -10,6 +10,8 @@ import Day02FulminatingFarmland
 import Day03FoggyForest
 import Day04PerilousPier
 import Day05FancyMicrowave
+import Day06ObscuredAirfield
+import Day07LavaFlows
 
 
 type alias Model =
@@ -22,6 +24,8 @@ type Day
     | Day3
     | Day4
     | Day5
+    | Day6
+    | Day7
 
 
 type Screen
@@ -32,6 +36,8 @@ type Screen
     | Forest Day03FoggyForest.Answers
     | Pier Day04PerilousPier.Answers
     | Microwave Day05FancyMicrowave.Answers
+    | Airfield Day06ObscuredAirfield.Answers
+    | Lava Day07LavaFlows.Answers
 
 
 type Msg
@@ -66,6 +72,12 @@ inputPath day example =
 
             Day5 ->
                 "05"
+
+            Day6 ->
+                "06"
+
+            Day7 ->
+                "07"
 
     suffix =
         if example then
@@ -114,6 +126,12 @@ update msg model =
         Pressed (Char "5") ->
             load Day5 False True
 
+        Pressed (Char "6") ->
+            load Day6 False True
+
+        Pressed (Char "7") ->
+            load Day7 False True
+
         Pressed (Char "r") ->
             load model.day False False
 
@@ -154,13 +172,20 @@ finishLoad result model =
                 )
 
         Ok text ->
-            ( { model | screen = solve model.day text, fallback = False }
+            ( { model
+                | screen =
+                    solve
+                        model.day
+                        (model.path == inputPath model.day True)
+                        text
+                , fallback = False
+                }
             , Cmd.none
             )
 
 
-solve : Day -> Str -> Screen
-solve day text =
+solve : Day -> Bool -> Str -> Screen
+solve day example text =
     case day of
         Day1 ->
             solveInventory text
@@ -212,6 +237,34 @@ solve day text =
                 Err (InvalidButton token) ->
                     Failed "Invalid button ${token}."
 
+        Day6 ->
+            case Day06ObscuredAirfield.solve example text of
+                Ok answers ->
+                    Airfield answers
+
+                Err (InvalidWire line) ->
+                    Failed "Invalid wire on line ${String.fromInt line}."
+
+                Err InvalidGrid ->
+                    Failed "The wires do not describe an odd square grid."
+
+                Err UnorientedGrid ->
+                    Failed "Could not locate the target using the reference lights."
+
+        Day7 ->
+            case Day07LavaFlows.solve text of
+                Ok answers ->
+                    Lava answers
+
+                Err (InvalidInstruction line) ->
+                    Failed "Invalid instruction on line ${String.fromInt line}."
+
+                Err InconsistentInstructions ->
+                    Failed "The location instructions disagree."
+
+                Err UnknownShovel ->
+                    Failed "The instructions do not determine SHOVEL."
+
 
 solveInventory : Str -> Screen
 solveInventory text =
@@ -243,7 +296,7 @@ view model =
             1
             (View.paragraph [[View.span [View.dim] (sourceLabel model)]])
         , body model.screen
-        , View.height 1 (View.text "1–5  Day    r  Load input    e  Example    q  Quit")
+        , View.height 1 (View.text "1–7  Day    r  Load input    e  Example    q  Quit")
         ]
 
 
@@ -264,6 +317,12 @@ dayTitle day =
 
         Day5 ->
             "Advent of Code 2026  /  Day 5  /  Fancy Microwave"
+
+        Day6 ->
+            "Advent of Code 2026  /  Day 6  /  Obscured Airfield"
+
+        Day7 ->
+            "Advent of Code 2026  /  Day 7  /  Lava Flows"
 
 
 sourceLabel : Model -> Str
@@ -314,6 +373,44 @@ body screen =
                 [ View.height 3 (answerBlock "Part 1 · Up to three presses" answers.threePresses)
                 , View.height 3 (answerBlock "Part 2 · Four-digit display" answers.fourDigits)
                 ]
+
+        Airfield answers ->
+            (x, y) =
+                answers.target
+
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Center light ID" answers.center)
+                , View.height 3
+                    (View.block "Part 2 · Target coordinates"
+                        (View.paragraph
+                            [[View.span [View.bold, View.fg Green] "${String.fromInt x},${String.fromInt y}"]]
+                        )
+                    )
+                ]
+
+        Lava answers ->
+            marked =
+                Maybe.map coordinateText answers.marked
+                    |> Maybe.withDefault "X is undetermined"
+
+            View.column
+                [ View.height
+                    3
+                    (textAnswerBlock "Part 1 · SHOVEL coordinates" (coordinateText answers.shovel))
+                , View.height 3 (textAnswerBlock "Part 2 · X coordinates" marked)
+                ]
+
+
+coordinateText : (Int, Int) -> Str
+coordinateText (x, y) =
+    "${String.fromInt x},${String.fromInt y}"
+
+
+textAnswerBlock : Str -> Str -> View
+textAnswerBlock label value =
+    View.block
+        label
+        (View.paragraph [[View.span [View.bold, View.fg Green] value]])
 
 
 answerBlock : Str -> Int -> View
