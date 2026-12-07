@@ -1,12 +1,13 @@
 # Advent of Code 2026
 
-A [Punk](https://github.com/eelcoh/punk) terminal app for [Day 1, Dusty Shed](https://adventofcode.com/2026/day/1)
-[Day 2, Fulminating Farmland](https://adventofcode.com/2026/day/2),
-[Day 3, Foggy Forest](https://adventofcode.com/2026/day/3),
-[Day 4, Perilous Pier](https://adventofcode.com/2026/day/4),
-[Day 5, Fancy Microwave](https://adventofcode.com/2026/day/5),
-[Day 6, Obscured Airfield](https://adventofcode.com/2026/day/6),
-and [Day 7, Lava Flows](https://adventofcode.com/2026/day/7).
+A  terminal app for Advent of Code 2026 written in the [Punk](https://github.com/eelcoh/punk) language. Puzzles:
+* [Day 1, Dusty Shed](https://adventofcode.com/2026/day/1
+* [Day 2, Fulminating Farmland](https://adventofcode.com/2026/day/2)
+* [Day 3, Foggy Forest](https://adventofcode.com/2026/day/3)
+* [Day 4, Perilous Pier](https://adventofcode.com/2026/day/4)
+* [Day 5, Fancy Microwave](https://adventofcode.com/2026/day/5)
+* [Day 6, Obscured Airfield](https://adventofcode.com/2026/day/6)
+* [Day 7, Lava Flows](https://adventofcode.com/2026/day/7)
 
 Install Punk v0.1.7 and Rust via rustup. Run from the repository root.
 
