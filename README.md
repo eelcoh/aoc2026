@@ -1,7 +1,7 @@
 # Advent of Code 2026
 
 A  terminal app for Advent of Code 2026 written in the [Punk](https://github.com/eelcoh/punk) language. Puzzles:
-* [Day 1, Dusty Shed](https://adventofcode.com/2026/day/1
+* [Day 1, Dusty Shed](https://adventofcode.com/2026/day/1)
 * [Day 2, Fulminating Farmland](https://adventofcode.com/2026/day/2)
 * [Day 3, Foggy Forest](https://adventofcode.com/2026/day/3)
 * [Day 4, Perilous Pier](https://adventofcode.com/2026/day/4)
