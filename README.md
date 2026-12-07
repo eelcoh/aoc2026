@@ -50,4 +50,4 @@ punk test
 punk build
 ```
 
-This project was created by Codex. While the Advent of Code states it is not meant to be solved by AI, it helped solve a bigger puzzle, to see how far i got with my punk programming language.
+This project was created by Codex. While the Advent of Code states it is not meant to be solved by AI, it helped solve a bigger puzzle, to see how far i got with my [Punk programming language](https://eelcoh.github.io/punk/).
