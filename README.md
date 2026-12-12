@@ -18,7 +18,7 @@ punk run
 The project manifest is `punk.toml`, the entry point is `src/Main.punk`, and
 the Rust host and simulation tests are in `.punk/host/`.
 
-Press **1** through **7** to select a day.
+Press **1** through **9** to select those days, **0** for Day 10, **a** for Day 11, or **b** for Day 12.
 
 Save your [Day 1 input](https://adventofcode.com/2026/day/1/input) as
 `input/day01.txt` and your [Day 2 input](https://adventofcode.com/2026/day/2/input)
@@ -27,7 +27,12 @@ as `input/day03.txt` and your [Day 4 input](https://adventofcode.com/2026/day/4/
 as `input/day04.txt`. Save your [Day 5 input](https://adventofcode.com/2026/day/5/input)
 as `input/day05.txt` and your [Day 6 input](https://adventofcode.com/2026/day/6/input)
 as `input/day06.txt` and your [Day 7 input](https://adventofcode.com/2026/day/7/input)
-as `input/day07.txt`. The app opens the bundled example when the selected
+as `input/day07.txt` and your [Day 8 input](https://adventofcode.com/2026/day/8/input)
+as `input/day08.txt` and your [Day 9 input](https://adventofcode.com/2026/day/9/input)
+as `input/day09.txt` and your [Day 10 input](https://adventofcode.com/2026/day/10/input)
+as `input/day10.txt` and your [Day 11 input](https://adventofcode.com/2026/day/11/input)
+as `input/day11.txt` and your [Day 12 input](https://adventofcode.com/2026/day/12/input)
+as `input/day12.txt`. The app opens the bundled example when the selected
 day’s personal input is missing.
 Press **r** to reload your input, **e** to
 load the bundled example, or **q** to quit. The Day 1 example yields **186276** for

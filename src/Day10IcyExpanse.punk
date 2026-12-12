@@ -1,0 +1,358 @@
+module Day10IcyExpanse exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { individual : Int, broadcast : Int }
+
+
+type Problem
+    = InvalidMap
+    | NoRoute
+
+
+type alias Region =
+    { tiles : List U8, width : Int, starts : List Int, shelters : List Int }
+
+
+type alias Distances =
+    Dict Int Int
+
+
+type alias Node =
+    { positions : List Int, moves : Int }
+
+
+type alias Search =
+    { buckets : Dict Int (List Node), best : Dict (List Int) Int }
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    lines =
+        String.trim input |> String.lines |> List.map String.trim
+
+    regions =
+        fold lines into [[]] with groupLine
+
+    fold regions into (Ok { individual = 1, broadcast = 1 }) with solveRegion
+
+
+groupLine : Str -> List (List Str) -> List (List Str)
+groupLine line groups =
+    case groups of
+        [current, ..rest] ->
+            if String.isEmpty line then
+                if List.isEmpty current then
+                    groups
+
+                else
+                    List.prepend [] groups
+
+            else
+                List.prepend (List.prepend line current) rest
+
+        [] ->
+            [[line]]
+
+
+solveRegion : List Str -> Result Answers Problem -> Result Answers Problem
+solveRegion rows result =
+    totals =
+        try result
+
+    region =
+        try (parseRegion (List.reverse rows))
+
+    nearest =
+        distances region region.shelters
+
+    if not (List.all (fn start = Dict.contains start nearest) region.starts) then
+        Err NoRoute
+
+    else
+        separate =
+            List.map (fn shelter = distances region [shelter]) region.shelters
+
+        isolated =
+            List.all
+                (fn table =
+                    List.length (List.filter (fn start = Dict.contains start table) region.starts) == 1
+                )
+                separate
+                && List.all
+                    (fn start =
+                        List.length (List.filter (Dict.contains start) separate) == 1
+                    )
+                    region.starts
+
+        individual =
+            if isolated then
+                Ok (estimate True nearest region.starts)
+
+            else
+                shortest True region nearest
+
+        first =
+            try individual
+
+        second =
+            try (shortest False region nearest)
+
+        Ok
+            { individual = totals.individual * first
+            , broadcast = totals.broadcast * second
+            }
+
+
+parseRegion : List Str -> Result Region Problem
+parseRegion rows =
+    case List.map Str.toUtf8 rows of
+        [first, ..] ->
+            width =
+                List.length first
+
+            if width == 0
+                || not (List.all (fn row = List.length row == width) (List.map Str.toUtf8 rows)) then
+                Err InvalidMap
+
+            else
+                tiles =
+                    List.concatMap
+                        (fn row = [35] ++ Str.toUtf8 row ++ [35])
+                        rows
+
+                indexed =
+                    List.indexedMap (fn position tile = (position, tile)) tiles
+
+                starts =
+                    List.filter (fn (_, tile) = tile == 64) indexed
+                        |> List.map .0
+
+                shelters =
+                    List.filter (fn (_, tile) = tile == 83) indexed
+                        |> List.map .0
+
+                if List.isEmpty starts
+                    || List.length shelters < List.length starts
+                    || not (List.all (fn tile = List.member tile [35, 46, 64, 83]) tiles) then
+                    Err InvalidMap
+
+                else
+                    Ok { tiles, width = width + 2, starts, shelters }
+
+        [] ->
+            Err InvalidMap
+
+
+directions : Region -> List Int
+directions region =
+    [0 - region.width, 0 - 1, region.width, 1]
+
+
+walkable : Region -> Int -> Bool
+walkable region position =
+    position >= 0
+        && (List.get (fromInt position) region.tiles |> Result.withDefault 35) /= 35
+
+
+distances : Region -> List Int -> Distances
+distances region shelters =
+    seen =
+        List.map (fn shelter = (shelter, 0)) shelters |> Dict.fromList
+
+    distanceLayer region 1 shelters seen
+
+
+type alias Layer =
+    { seen : Distances, next : List Int }
+
+
+distanceLayer : Region -> Int -> List Int -> Distances -> Distances
+distanceLayer region depth frontier seen =
+    case frontier of
+        [] ->
+            seen
+
+        _ ->
+            layer =
+                fold position in frontier into acc = { seen, next = [] }
+                    fold direction in directions region into result = acc
+                        visit region depth (position + direction) result
+
+            distanceLayer region (depth + 1) layer.next layer.seen
+
+
+visit : Region -> Int -> Int -> Layer -> Layer
+visit region depth position layer =
+    if walkable region position && not (Dict.contains position layer.seen) then
+        { seen = Dict.insert position depth layer.seen
+        , next = List.prepend position layer.next
+        }
+
+    else
+        layer
+
+
+{-| Distances to the closest shelter give a lower bound. Individual
+instructions need the sum; broadcast instructions need at least the maximum.
+-}
+estimate : Bool -> Distances -> List Int -> Int
+estimate individual nearest positions =
+    fold position in positions into total = 0
+        distance =
+            Dict.get position nearest |> Result.withDefault 0
+
+        if individual then
+            total + distance
+
+        else
+            max total distance
+
+
+shortest : Bool -> Region -> Distances -> Result Int Problem
+shortest individual region nearest =
+    initial =
+        { positions = region.starts, moves = 0 }
+
+    state =
+        enqueue individual nearest initial
+            { buckets = Dict.empty
+            , best = Dict.empty
+            }
+
+    search
+        individual
+        region
+        nearest
+        (estimate individual nearest region.starts)
+        state
+
+
+enqueue : Bool -> Distances -> Node -> Search -> Search
+enqueue individual nearest node state =
+    old =
+        Dict.get node.positions state.best
+            |> Result.withDefault 9223372036854775807
+
+    if old <= node.moves then
+        state
+
+    else
+        priority =
+            node.moves + estimate individual nearest node.positions
+
+        bucket =
+            Dict.get priority state.buckets |> Result.withDefault []
+
+        { buckets =
+            Dict.insert priority (List.prepend node bucket) state.buckets
+        , best = Dict.insert node.positions node.moves state.best
+        }
+
+
+{-| A unit move changes the lower bound by at most one, so newly queued
+states never have a priority below the bucket currently being processed.
+-}
+search : Bool -> Region -> Distances -> Int -> Search -> Result Int Problem
+search individual region nearest priority state =
+    case Dict.get priority state.buckets of
+        Ok [node, ..rest] ->
+            buckets =
+                if List.isEmpty rest then
+                    Dict.remove priority state.buckets
+
+                else
+                    Dict.insert priority rest state.buckets
+
+            pending =
+                { state | buckets }
+
+            if Dict.get node.positions state.best /= Ok node.moves then
+                search individual region nearest priority pending
+
+            else if estimate individual nearest node.positions == 0 then
+                Ok node.moves
+
+            else
+                next =
+                    successors individual region node.positions
+
+                updated =
+                    fold positions in next into frontier = pending
+                        enqueue individual nearest
+                            { positions
+                            , moves = node.moves + 1
+                            }
+                            frontier
+
+                search individual region nearest priority updated
+
+        _ ->
+            if Dict.len state.buckets == 0 then
+                Err NoRoute
+
+            else
+                search individual region nearest (priority + 1) state
+
+
+successors : Bool -> Region -> List Int -> List (List Int)
+successors individual region positions =
+    if individual then
+        List.concatMap (singleMoves region positions) positions
+
+    else
+        List.map
+            (fn direction = broadcast region direction positions)
+            (directions region)
+
+
+singleMoves : Region -> List Int -> Int -> List (List Int)
+singleMoves region positions position =
+    directions region
+        |> List.map (fn direction = position + direction)
+        |> List.filter
+            (fn target =
+                walkable region target && not (List.member target positions)
+            )
+        |> List.map
+            (fn target =
+                List.map
+                    (fn cell = if cell == position then target else cell)
+                    positions
+                    |> List.sort
+            )
+
+
+{-| Process the leading robot first, so a following robot can enter a tile
+vacated by the same instruction. A robot blocked by a crystal stays put.
+-}
+broadcast : Region -> Int -> List Int -> List Int
+broadcast region direction positions =
+    ordered =
+        if direction > 0 then
+            List.reverse positions
+
+        else
+            positions
+
+    destinations =
+        fold position in ordered into moved = []
+            target =
+                position + direction
+
+            destination =
+                if walkable region target && not (List.member target moved) then
+                    target
+
+                else
+                    position
+
+            List.prepend destination moved
+
+    List.sort destinations
+
+
+expect solve "#####\n#@@SS\n#####" == Ok { individual = 4, broadcast = 2 }
+
+
+expect solve "#####\n#@#S#\n#####" == Err NoRoute

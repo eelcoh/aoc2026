@@ -1,0 +1,183 @@
+module Day08WordPass exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { password : Str, extended : Str }
+
+
+type alias Input =
+    { seed : List U8, start : Int, length : Int }
+
+
+type Problem
+    = InvalidInput
+    | InvalidPosition
+
+
+solve : Str -> Result Answers Problem
+solve text =
+    input =
+        try (parse text)
+
+    password =
+        try (readWindow input input.start)
+
+    extended =
+        try (readWindow input (input.start + startShift))
+
+    Ok { password, extended }
+
+
+startShift : Int
+startShift =
+    100000000000000
+
+
+parse : Str -> Result Input Problem
+parse text =
+    case String.trim text |> String.lines |> List.map String.trim of
+        [seedLine, startLine, lengthLine] ->
+            seedText =
+                try (field "Seed" seedLine)
+
+            startText =
+                try (field "Password start" startLine)
+
+            lengthText =
+                try (field "Password length" lengthLine)
+
+            parameters
+                (Str.toUtf8 seedText)
+                (String.toInt startText)
+                (String.toInt lengthText)
+
+        _ ->
+            Err InvalidInput
+
+
+field : Str -> Str -> Result Str Problem
+field label line =
+    case String.split ":" line of
+        [name, value] ->
+            if name == label then
+                Ok (String.trim value)
+
+            else
+                Err InvalidInput
+
+        _ ->
+            Err InvalidInput
+
+
+parameters : List U8 -> Maybe Int -> Maybe Int -> Result Input Problem
+parameters seed maybeStart maybeLength =
+    case (maybeStart, maybeLength) of
+        (Just start, Just length) ->
+            largestStart =
+                9223372036854775807 - startShift
+
+            if List.length seed >= 2
+                && List.all (fn byte = byte >= 97 && byte <= 122) seed
+                && start > 0 && length > 0 && start <= largestStart
+                && length - 1 <= largestStart - start then
+                Ok { seed, start, length }
+
+            else
+                Err InvalidInput
+
+        _ ->
+            Err InvalidInput
+
+
+readWindow : Input -> Int -> Result Str Problem
+readWindow input start =
+    first =
+        start - 1
+
+    positions =
+        List.range first (first + (input.length - 1))
+
+    seedLength =
+        List.length input.seed
+
+    bytes =
+        try (fold positions into (Ok []) with (readByte input.seed seedLength))
+
+    Str.fromUtf8 (List.reverse bytes)
+        |> Result.mapError (fn _ = InvalidPosition)
+
+
+readByte : List U8 -> Int -> Int -> Result (List U8) Problem -> Result (List U8) Problem
+readByte seed seedLength position result =
+    bytes =
+        try result
+
+    index =
+        sourceIndex seedLength position
+
+    List.get (fromInt index) seed
+        |> Result.map (fn byte = List.prepend byte bytes)
+        |> Result.mapError (fn _ = InvalidPosition)
+
+
+{-| Block n starts after the seed and n*(n-1)/2 appended letters.
+Reverse the offset within that block to locate the earlier source byte.
+-}
+sourceIndex : Int -> Int -> Int
+sourceIndex seedLength position =
+    if position < seedLength then
+        position
+
+    else
+        offset =
+            position - seedLength
+
+        step =
+            findBlock offset 1 (offset + 2)
+
+        within =
+            offset - (step // 2) * otherFactor step
+
+        sourceIndex seedLength (2 * (step - 1) - within)
+
+
+{-| Split the triangular number's factors before multiplying. The search
+compares by division so even a trial block far past the window fits in Int.
+-}
+findBlock : Int -> Int -> Int -> Int
+findBlock offset lower upper =
+    if upper - lower == 1 then
+        lower
+
+    else
+        middle =
+            lower + (upper - lower) // 2
+
+        if middle // 2 <= offset // otherFactor middle then
+            findBlock offset middle upper
+
+        else
+            findBlock offset lower middle
+
+
+otherFactor : Int -> Int
+otherFactor step =
+    if modBy 2 step == 0 then
+        step - 1
+
+    else
+        step
+
+
+expect solve "Seed: abcde\nPassword start: 60\nPassword length: 8" == Ok { password = "dceacbed", extended = "edebcaac" }
+
+
+expect readWindow
+    { seed = Str.toUtf8 "abcde"
+    , start = 1
+    , length = 11
+    }
+    1 == Ok "abcdeacbedc"
+
+
+expect solve "Seed: abcde\nPassword start: 0\nPassword length: 8" == Err InvalidInput

@@ -12,6 +12,11 @@ import Day04PerilousPier
 import Day05FancyMicrowave
 import Day06ObscuredAirfield
 import Day07LavaFlows
+import Day08WordPass
+import Day09PeacefulParlor
+import Day10IcyExpanse
+import Day11SprawlingWarehouse
+import Day12UnfathomableWorkshop
 
 
 type alias Model =
@@ -26,6 +31,11 @@ type Day
     | Day5
     | Day6
     | Day7
+    | Day8
+    | Day9
+    | Day10
+    | Day11
+    | Day12
 
 
 type Screen
@@ -38,6 +48,11 @@ type Screen
     | Microwave Day05FancyMicrowave.Answers
     | Airfield Day06ObscuredAirfield.Answers
     | Lava Day07LavaFlows.Answers
+    | Pass Day08WordPass.Answers
+    | Parlor Day09PeacefulParlor.Answers
+    | Expanse Day10IcyExpanse.Answers
+    | Warehouse Day11SprawlingWarehouse.Answers
+    | Workshop Int
 
 
 type Msg
@@ -78,6 +93,21 @@ inputPath day example =
 
             Day7 ->
                 "07"
+
+            Day8 ->
+                "08"
+
+            Day9 ->
+                "09"
+
+            Day10 ->
+                "10"
+
+            Day11 ->
+                "11"
+
+            Day12 ->
+                "12"
 
     suffix =
         if example then
@@ -131,6 +161,21 @@ update msg model =
 
         Pressed (Char "7") ->
             load Day7 False True
+
+        Pressed (Char "8") ->
+            load Day8 False True
+
+        Pressed (Char "9") ->
+            load Day9 False True
+
+        Pressed (Char "0") ->
+            load Day10 False True
+
+        Pressed (Char "a") ->
+            load Day11 False True
+
+        Pressed (Char "b") ->
+            load Day12 False True
 
         Pressed (Char "r") ->
             load model.day False False
@@ -265,6 +310,58 @@ solve day example text =
                 Err UnknownShovel ->
                     Failed "The instructions do not determine SHOVEL."
 
+        Day8 ->
+            case Day08WordPass.solve text of
+                Ok answers ->
+                    Pass answers
+
+                Err InvalidInput ->
+                    Failed "Expected a lowercase seed and positive password start and length."
+
+                Err InvalidPosition ->
+                    Failed "Could not read the password from the seed."
+
+        Day9 ->
+            case Day09PeacefulParlor.solve text of
+                Ok answers ->
+                    Parlor answers
+
+                Err InvalidBoard ->
+                    Failed "Expected a rectangular board of traces and obstructions."
+
+                Err NoCircuit ->
+                    Failed "The board cannot be repaired into one circuit."
+
+        Day10 ->
+            case Day10IcyExpanse.solve text of
+                Ok answers ->
+                    Expanse answers
+
+                Err InvalidMap ->
+                    Failed "Expected rectangular robot maps separated by blank lines."
+
+                Err NoRoute ->
+                    Failed "No route puts every robot in a shelter."
+
+        Day11 ->
+            case Day11SprawlingWarehouse.solve text of
+                Ok answers ->
+                    Warehouse answers
+
+                Err (InvalidInstruction line) ->
+                    Failed "Invalid accumulator instruction on line ${String.fromInt line}."
+
+        Day12 ->
+            case Day12UnfathomableWorkshop.solve text of
+                Ok steps ->
+                    Workshop steps
+
+                Err InvalidRoom ->
+                    Failed "Expected room plans and floor maps."
+
+                Err NoCrossing ->
+                    Failed "No route crosses the workshop."
+
 
 solveInventory : Str -> Screen
 solveInventory text =
@@ -296,7 +393,7 @@ view model =
             1
             (View.paragraph [[View.span [View.dim] (sourceLabel model)]])
         , body model.screen
-        , View.height 1 (View.text "1–7  Day    r  Load input    e  Example    q  Quit")
+        , View.height 1 (View.text "1–9 Day   0/a/b Days 10–12   r Reload   e Example   q Quit")
         ]
 
 
@@ -323,6 +420,21 @@ dayTitle day =
 
         Day7 ->
             "Advent of Code 2026  /  Day 7  /  Lava Flows"
+
+        Day8 ->
+            "Advent of Code 2026  /  Day 8  /  Word Pass"
+
+        Day9 ->
+            "Advent of Code 2026  /  Day 9  /  Peaceful Parlor"
+
+        Day10 ->
+            "Advent of Code 2026  /  Day 10  /  Icy Expanse"
+
+        Day11 ->
+            "Advent of Code 2026  /  Day 11  /  Sprawling Warehouse"
+
+        Day12 ->
+            "Advent of Code 2026  /  Day 12  /  Unfathomable Workshop"
 
 
 sourceLabel : Model -> Str
@@ -399,6 +511,35 @@ body screen =
                     (textAnswerBlock "Part 1 · SHOVEL coordinates" (coordinateText answers.shovel))
                 , View.height 3 (textAnswerBlock "Part 2 · X coordinates" marked)
                 ]
+
+        Pass answers ->
+            View.column
+                [ View.height
+                    3
+                    (textAnswerBlock "Part 1 · Password" answers.password)
+                , View.height 3 (textAnswerBlock "Part 2 · Shifted password" answers.extended)
+                ]
+
+        Parlor answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Partial repair (µs)" answers.partial)
+                , View.height 3 (answerBlock "Part 2 · Full repair (µs)" answers.complete)
+                ]
+
+        Expanse answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Individual instructions" answers.individual)
+                , View.height 3 (answerBlock "Part 2 · Broadcast instructions" answers.broadcast)
+                ]
+
+        Warehouse answers ->
+            View.column
+                [ View.height 3 (answerBlock "Part 1 · Location ID" answers.location)
+                , View.height 3 (answerBlock "Part 2 · Item count" answers.itemCount)
+                ]
+
+        Workshop steps ->
+            View.height 3 (answerBlock "Part 1 · Shortest crossing" steps)
 
 
 coordinateText : (Int, Int) -> Str

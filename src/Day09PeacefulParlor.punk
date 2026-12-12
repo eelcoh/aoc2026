@@ -1,0 +1,431 @@
+module Day09PeacefulParlor exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { partial : Int, complete : Int }
+
+
+type Problem
+    = InvalidBoard
+    | NoCircuit
+
+
+type alias Board =
+    { width : Int, size : Int, traces : Int }
+
+
+type alias Edge =
+    { cell : Int, side : Int, joined : Bool }
+
+
+type alias PathEnd =
+    { partner : Int, length : Int }
+
+
+type alias State =
+    { cells : List Int, ends : List PathEnd, pending : List Edge }
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    rows =
+        String.trim input
+            |> String.lines
+            |> List.map (fn row = Str.toUtf8 (String.trimRight row))
+
+    case rows of
+        [first, ..] ->
+            width =
+                List.length first
+
+            if width == 0
+                || not (List.all (fn row = List.length row == width) rows) then
+                Err InvalidBoard
+
+            else
+                solveBoard
+                    (width + 2)
+                    (List.concatMap (fn row = [35] ++ row ++ [35]) rows)
+
+        [] ->
+            Err InvalidBoard
+
+
+solveBoard : Int -> List U8 -> Result Answers Problem
+solveBoard width bytes =
+    tiles =
+        List.map tile bytes
+
+    if List.member -2 tiles then
+        Err InvalidBoard
+
+    else
+        board =
+            { width
+            , size = List.length tiles
+            , traces = List.length (List.filter (fn shape = shape >= 0) tiles)
+            }
+
+        facts =
+            List.indexedMap
+                (fn cell shape = initialEdges board tiles cell shape)
+                tiles
+                |> List.concatMap identity
+
+        cells =
+            List.map (fn shape = if shape == -1 then 240 else 0) tiles
+
+        partial =
+            try (propagate { board | traces = 0 } { cells, ends = [], pending = facts })
+
+        ends =
+            List.indexedMap (fn cell _ = { partner = cell, length = 1 }) tiles
+
+        complete =
+            try (search board { cells, ends, pending = facts })
+
+        Ok
+            { partial = printTime board partial.cells
+            , complete = printTime board complete.cells
+            }
+
+
+tile : U8 -> Int
+tile byte =
+    case byte of
+        35 ->
+            -1
+
+        46 ->
+            0
+
+        124 ->
+            3
+
+        45 ->
+            12
+
+        70 ->
+            10
+
+        55 ->
+            6
+
+        76 ->
+            9
+
+        74 ->
+            5
+
+        _ ->
+            -2
+
+
+sides : List Int
+sides =
+    [1, 2, 4, 8]
+
+
+hasSide : Int -> Int -> Bool
+hasSide side mask =
+    modBy 2 (mask // side) == 1
+
+
+neighbor : Board -> Int -> Int -> Int
+neighbor board cell side =
+    case side of
+        1 ->
+            cell - board.width
+
+        2 ->
+            cell + board.width
+
+        4 ->
+            cell - 1
+
+        _ ->
+            cell + 1
+
+
+opposite : Int -> Int
+opposite side =
+    if modBy 3 side == 1 then
+        2 * side
+
+    else
+        side // 2
+
+
+getCell : Int -> Int -> List Int -> Int
+getCell fallback cell cells =
+    if cell < 0 then
+        fallback
+
+    else
+        List.get (fromInt cell) cells |> Result.withDefault fallback
+
+
+initialEdges : Board -> List Int -> Int -> Int -> List Edge
+initialEdges board tiles cell shape =
+    if shape == -1 then
+        []
+
+    else
+        fold side in sides into edges = []
+            if shape /= 0 then
+                List.prepend { cell, side, joined = hasSide side shape } edges
+
+            else if getCell -1 (neighbor board cell side) tiles == -1 then
+                List.prepend { cell, side, joined = False } edges
+
+            else
+                edges
+
+
+{-| Each tile stores the confirmed sides in its low four bits and the
+excluded sides in the next four. An obstruction excludes all four sides.
+-}
+propagate : Board -> State -> Result State Problem
+propagate board state =
+    case state.pending of
+        [] ->
+            Ok state
+
+        [edge, ..rest] ->
+            next =
+                try (applyEdge board edge { state | pending = rest })
+
+            propagate board next
+
+
+applyEdge : Board -> Edge -> State -> Result State Problem
+applyEdge board edge state =
+    cell =
+        edge.cell
+
+    other =
+        neighbor board cell edge.side
+
+    old =
+        getCell 240 cell state.cells
+
+    yes =
+        modBy 16 old
+
+    no =
+        old // 16
+
+    if (edge.joined && hasSide edge.side no)
+        || (not edge.joined && hasSide edge.side yes) then
+        Err NoCircuit
+
+    else if hasSide edge.side yes || hasSide edge.side no then
+        Ok state
+
+    else
+        first =
+            try (setSide cell edge.side edge.joined state)
+
+        otherState =
+            if other < 0
+                || other >= board.size
+                || getCell 240 other first.cells == 240 then
+                if edge.joined then
+                    Err NoCircuit
+
+                else
+                    Ok first
+
+            else
+                setSide other (opposite edge.side) edge.joined first
+
+        next =
+            try otherState
+
+        if edge.joined && board.traces > 0 then
+            joinPaths board cell other next
+
+        else
+            Ok next
+
+
+setSide : Int -> Int -> Bool -> State -> Result State Problem
+setSide cell side joined state =
+    old =
+        getCell 240 cell state.cells
+
+    yes =
+        modBy 16 old + (if joined then side else 0)
+
+    no =
+        old // 16 + (if joined then 0 else side)
+
+    yesCount =
+        List.length (List.filter (fn bit = hasSide bit yes) sides)
+
+    noCount =
+        List.length (List.filter (fn bit = hasSide bit no) sides)
+
+    if yesCount > 2 || noCount > 2 then
+        Err NoCircuit
+
+    else
+        cells =
+            try (List.set (fromInt cell) (yes + 16 * no) state.cells |> Result.mapError (fn _ = InvalidBoard))
+
+        pending =
+            if yesCount == 2 || noCount == 2 then
+                fold bit in sides into edges = state.pending
+                    if hasSide bit yes || hasSide bit no then
+                        edges
+
+                    else
+                        List.prepend
+                            { cell
+                            , side = bit
+                            , joined = noCount == 2
+                            }
+                            edges
+
+            else
+                state.pending
+
+        Ok { state | cells, pending }
+
+
+{-| A confirmed wire joins two path endpoints. A path through fewer than
+all traces cannot close on itself, so exclude any edge that would close it.
+-}
+joinPaths : Board -> Int -> Int -> State -> Result State Problem
+joinPaths board cell other state =
+    left =
+        try (pathAt cell state.ends)
+
+    right =
+        try (pathAt other state.ends)
+
+    if left.partner == other then
+        if left.length == board.traces then
+            Ok state
+
+        else
+            Err NoCircuit
+
+    else
+        length =
+            left.length + right.length
+
+        a =
+            left.partner
+
+        b =
+            right.partner
+
+        first =
+            try (saveEnd a { partner = b, length } state.ends)
+
+        ends =
+            try (saveEnd b { partner = a, length } first)
+
+        pending =
+            if length > 2 && length < board.traces then
+                case List.findFirst (fn side = neighbor board a side == b) sides of
+                    Ok side ->
+                        List.prepend
+                            { cell = a
+                            , side
+                            , joined = False
+                            }
+                            state.pending
+
+                    Err _ ->
+                        state.pending
+
+            else
+                state.pending
+
+        Ok { state | ends, pending }
+
+
+pathAt : Int -> List PathEnd -> Result PathEnd Problem
+pathAt cell ends =
+    List.get (fromInt cell) ends |> Result.mapError (fn _ = InvalidBoard)
+
+
+saveEnd : Int -> PathEnd -> List PathEnd -> Result (List PathEnd) Problem
+saveEnd cell path ends =
+    List.set (fromInt cell) path ends |> Result.mapError (fn _ = InvalidBoard)
+
+
+search : Board -> State -> Result State Problem
+search board state =
+    settled =
+        try (propagate board state)
+
+    indexed =
+        List.indexedMap (fn cell mask = (cell, mask)) settled.cells
+
+    case List.findFirst (fn (_, mask) = modBy 16 mask + mask // 16 < 15) indexed of
+        Err _ ->
+            if board.traces == 0 then
+                Err NoCircuit
+
+            else
+                Ok settled
+
+        Ok (cell, mask) ->
+            case List.findFirst (fn side = not (hasSide side (modBy 16 mask + mask // 16))) sides of
+                Err _ ->
+                    Err NoCircuit
+
+                Ok side ->
+                    case search board { settled | pending = [{ cell, side, joined = True }] } of
+                        Err NoCircuit ->
+                            search
+                                board
+                                { settled | pending = [{ cell, side, joined = False }] }
+
+                        result ->
+                            result
+
+
+printTime : Board -> List Int -> Int
+printTime board cells =
+    List.indexedMap (fn cell mask =
+        (1 + cell // board.width + 1000 * (modBy board.width cell - 1)) * printCost (modBy 16 mask))
+        cells
+        |> List.sum
+
+
+printCost : Int -> Int
+printCost shape =
+    case shape of
+        3 ->
+            2
+
+        12 ->
+            3
+
+        10 ->
+            5
+
+        6 ->
+            7
+
+        9 ->
+            11
+
+        5 ->
+            13
+
+        _ ->
+            0
+
+
+expect solve "F-7\n|#|\nL-J" == Ok { partial = 50104, complete = 50104 }
+
+
+expect solve "F7F7\nLJLJ" == Err NoCircuit
+
+
+expect solve "..\n.." == Ok { partial = 20060, complete = 20060 }

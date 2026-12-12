@@ -1,0 +1,352 @@
+module Day12UnfathomableWorkshop exposing (Problem, solve)
+
+
+type Problem
+    = InvalidRoom
+    | NoCrossing
+
+
+type alias Room =
+    { name : U8, size : Int, plan : List U8, floor : List U8 }
+
+
+type alias Step =
+    (Int, Int)
+
+
+type alias DoorTable =
+    List (List Step)
+
+
+type alias Tables =
+    Dict U8 DoorTable
+
+
+type alias Distances =
+    Dict Int Int
+
+
+solve : Str -> Result Int Problem
+solve input =
+    blocks =
+        String.replace "\r" "" (String.trim input) |> String.split "\n\n"
+
+    rooms =
+        try (parseRooms blocks [])
+
+    names =
+        List.map .name rooms
+
+    if Set.len (Set.fromList names) /= fromInt (List.length rooms)
+        || not (List.all (fn room = List.all (fn name = List.member name names) room.plan) rooms) then
+        Err InvalidRoom
+
+    else
+        case List.findFirst (fn room = room.name == 84) rooms of
+            Err _ ->
+                Err InvalidRoom
+
+            Ok workshop ->
+                initial =
+                    List.map (fn room = (room.name, manualTable room)) rooms
+                        |> Dict.fromList
+
+                tables =
+                    fold (List.range 1 8) into initial with (fn _ prior = expandTables rooms prior)
+
+                cross workshop tables
+
+
+parseRooms : List Str -> List Room -> Result (List Room) Problem
+parseRooms blocks rooms =
+    case blocks of
+        [] ->
+            Ok rooms
+
+        [header, plan, floor, ..rest] ->
+            case Str.toUtf8 (String.trim header) of
+                [82, 111, 111, 109, 32, 34, name, 34, 58] ->
+                    rows =
+                        String.trim plan |> String.lines |> List.map Str.toUtf8
+
+                    tiles =
+                        String.trim floor |> String.lines |> List.map Str.toUtf8
+
+                    size =
+                        List.length rows
+
+                    if size < 3
+                        || modBy 2 size == 0
+                        || List.length tiles /= size
+                        || not
+                            (List.all
+                                (fn row = List.length row == size)
+                                (rows ++ tiles)
+                            )
+                        || not (List.all (fn byte = byte == 35 || byte == 46) (List.concatMap identity tiles)) then
+                        Err InvalidRoom
+
+                    else
+                        room =
+                            { name
+                            , size
+                            , plan = List.concatMap identity rows
+                            , floor = List.concatMap identity tiles
+                            }
+
+                        parseRooms rest (List.prepend room rooms)
+
+                _ ->
+                    Err InvalidRoom
+
+        _ ->
+            Err InvalidRoom
+
+
+sides : List Int
+sides =
+    [0, 1, 2, 3]
+
+
+doors : Int -> List Int
+doors size =
+    middle =
+        size // 2
+
+    [ middle
+    , middle * size + size - 1
+    , (size - 1) * size + middle
+    , middle * size
+    ]
+
+
+adjacent : Int -> Int -> Int -> Maybe Int
+adjacent size cell side =
+    column =
+        modBy size cell
+
+    next =
+        case side of
+            0 ->
+                cell - size
+
+            1 ->
+                if column == size - 1 then
+                    -1
+
+                else
+                    cell + 1
+
+            2 ->
+                cell + size
+
+            _ ->
+                if column == 0 then
+                    -1
+
+                else
+                    cell - 1
+
+    if next < 0 || next >= size * size then
+        Nothing
+
+    else
+        Just next
+
+
+isFloor : Room -> Int -> Bool
+isFloor room cell =
+    List.get (fromInt cell) room.floor == Ok 46
+
+
+manualSteps : Room -> Int -> List Step
+manualSteps room cell =
+    List.filterMap
+        (fn side =
+            case adjacent room.size cell side of
+                Just next ->
+                    if isFloor room next then
+                        Ok (next, 1)
+
+                    else
+                        Err Wall
+
+                Nothing ->
+                    Err Wall)
+        sides
+
+
+manualTable : Room -> DoorTable
+manualTable room =
+    entrances =
+        doors room.size
+
+    List.map
+        (fn door =
+            if isFloor room door then
+                doorCosts entrances (allDistances (manualSteps room) [door])
+
+            else
+                [])
+        entrances
+
+
+doorCosts : List Int -> Distances -> List Step
+doorCosts entrances distances =
+    List.indexedMap (fn side door = (side, door)) entrances
+        |> List.filterMap
+            (fn (side, door) =
+                Dict.get door distances |> Result.map (fn cost = (side, cost))
+            )
+
+
+expandTables : List Room -> Tables -> Tables
+expandTables rooms prior =
+    List.map (fn room = (room.name, expandedTable room prior)) rooms
+        |> Dict.fromList
+
+
+{-| Each expanded cell has four nodes, one per door. Moving inside a cell
+uses its previous-layer table. Stepping through a shared wall costs one.
+-}
+expandedSteps : Room -> Tables -> Int -> List Step
+expandedSteps room tables node =
+    cell =
+        node // 4
+
+    side =
+        modBy 4 node
+
+    label =
+        List.get (fromInt cell) room.plan |> Result.withDefault 0
+
+    table =
+        Dict.get label tables |> Result.withDefault []
+
+    inside =
+        List.get (fromInt side) table
+            |> Result.withDefault []
+            |> List.filter (fn (exitSide, _) = exitSide /= side)
+            |> List.map (fn (exitSide, cost) = (cell * 4 + exitSide, cost))
+
+    case adjacent room.size cell side of
+        Just next ->
+            List.prepend (next * 4 + modBy 4 (side + 2), 1) inside
+
+        Nothing ->
+            inside
+
+
+expandedTable : Room -> Tables -> DoorTable
+expandedTable room prior =
+    entrances =
+        List.indexedMap (fn side cell = cell * 4 + side) (doors room.size)
+
+    List.map
+        (fn door =
+            doorCosts entrances (allDistances (expandedSteps room prior) [door])
+        )
+        entrances
+
+
+cross : Room -> Tables -> Result Int Problem
+cross room tables =
+    rows =
+        List.range 0 (room.size - 1)
+
+    starts =
+        List.map (fn row = 4 * room.size * row + 3) rows
+
+    destinations =
+        List.map (fn row = 4 * (room.size * (row + 1) - 1) + 1) rows
+            |> Set.fromList
+
+    (_, found) =
+        walk
+            (expandedSteps room tables)
+            destinations
+            (startQueue starts)
+            Dict.empty
+
+    case found of
+        Just distance ->
+            Ok distance
+
+        Nothing ->
+            Err NoCrossing
+
+
+allDistances : (Int -> List Step) -> List Int -> Distances
+allDistances steps starts =
+    (seen, _) =
+        walk steps Set.empty (startQueue starts) Dict.empty
+
+    seen
+
+
+type Heap
+    = Empty
+    | Entry Int Int Heap Heap
+
+
+startQueue : List Int -> Heap
+startQueue starts =
+    fold node in starts into queue = Empty
+        merge (Entry 0 node Empty Empty) queue
+
+
+{-| A skew heap gives the shortest pending path without scanning the queue. -}
+merge : Heap -> Heap -> Heap
+merge first second =
+    case (first, second) of
+        (Empty, _) ->
+            second
+
+        (_, Empty) ->
+            first
+
+        (Entry a u leftA rightA, Entry b v leftB rightB) ->
+            if a <= b then
+                Entry a u (merge rightA second) leftA
+
+            else
+                Entry b v (merge rightB first) leftB
+
+
+walk : (Int -> List Step) -> Set Int -> Heap -> Distances -> (Distances, Maybe Int)
+walk steps destinations queue seen =
+    case queue of
+        Empty ->
+            (seen, Nothing)
+
+        Entry distance node left right ->
+            rest =
+                merge left right
+
+            if Dict.contains node seen then
+                walk steps destinations rest seen
+
+            else if Set.contains node destinations then
+                (seen, Just distance)
+
+            else
+                settled =
+                    Dict.insert node distance seen
+
+                next =
+                    fold (neighbor, cost) in steps node into pending = rest
+                        if Dict.contains neighbor settled then
+                            pending
+
+                        else
+                            merge
+                                (Entry (distance + cost) neighbor Empty Empty)
+                                pending
+
+                walk steps destinations next settled
+
+
+expect solve "Room \"T\":\n\nTTT\nTTT\nTTT\n\n#.#\n...\n#.#" == Ok 59048
+
+
+expect solve "Room \"T\":\n\nXXX\nXXX\nXXX\n\n#.#\n...\n#.#" == Err InvalidRoom

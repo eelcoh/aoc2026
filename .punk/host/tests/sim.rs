@@ -178,3 +178,82 @@ fn shows_the_shovel_and_solves_coupled_location_rules() {
         assert!(screen.contains(text), "{screen}");
     }
 }
+
+#[test]
+fn displays_both_word_pass_windows() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day08-example.txt",
+        include_str!("../../../input/day08-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('8');
+    let screen = sim.screen();
+    for text in ["Word Pass", "│dceacbed", "│edebcaac"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn displays_the_mainboard_print_times() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day09-example.txt",
+        include_str!("../../../input/day09-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('9');
+    let screen = sim.screen();
+    assert!(screen.contains("Peaceful Parlor"), "{screen}");
+    assert_eq!(screen.matches("│50104").count(), 2, "{screen}");
+}
+
+#[test]
+fn displays_individual_and_broadcast_robot_instruction_products() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day10-example.txt",
+        include_str!("../../../input/day10-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('0');
+    let screen = sim.screen();
+    for text in ["Icy Expanse", "│48384", "│11424"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn displays_the_warehouse_location_and_item_count() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day11-example.txt",
+        include_str!("../../../input/day11-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('a');
+    let screen = sim.screen();
+    for text in ["Sprawling Warehouse", "│3545", "│40"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}
+
+#[test]
+fn displays_the_recursive_workshop_crossing() {
+    let folder = SimDir::new();
+    folder.file(
+        "input/day12-example.txt",
+        include_str!("../../../input/day12-example.txt"),
+    );
+    let mut sim = start(folder);
+
+    sim.key('b');
+    let screen = sim.screen();
+    for text in ["Unfathomable Workshop", "│59048"] {
+        assert!(screen.contains(text), "{screen}");
+    }
+}

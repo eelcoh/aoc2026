@@ -1,0 +1,207 @@
+module Day11SprawlingWarehouse exposing (Answers, Problem, solve)
+
+
+type alias Answers =
+    { location : Int, itemCount : Int }
+
+
+type Problem
+    = InvalidInstruction Int
+
+
+type Operation
+    = Add Int
+    | Reflect Int
+
+
+type Condition
+    = Always
+    | Below Int
+    | Above Int
+
+
+type alias Instruction =
+    { operation : Operation, condition : Condition }
+
+
+{-| A half-open interval of integer accumulator values. -}
+type alias Interval =
+    { low : Int, high : Int }
+
+
+solve : Str -> Result Answers Problem
+solve input =
+    lines =
+        String.trim input
+            |> String.lines
+            |> List.indexedMap (fn index line = (index + 1, line))
+
+    reversed =
+        try (fold lines into (Ok []) with parseLine)
+
+    location =
+        fold List.reverse reversed into 2026 with execute
+
+    preimages =
+        fold reversed into [{ low = 2026, high = 2027 }] with predecessors
+
+    itemCount =
+        fold interval in preimages into count = 0
+            count + interval.high - interval.low
+
+    Ok { location, itemCount }
+
+
+parseLine : (Int, Str) -> Result (List Instruction) Problem -> Result (List Instruction) Problem
+parseLine (number, line) result =
+    program =
+        try result
+
+    case String.words (String.trim line) of
+        ["acc", "=", left, operator, right, ..suffix] ->
+            case (parseOperation left operator right, parseCondition suffix) of
+                (Just operation, Just condition) ->
+                    Ok (List.prepend { operation, condition } program)
+
+                _ ->
+                    Err (InvalidInstruction number)
+
+        _ ->
+            Err (InvalidInstruction number)
+
+
+parseOperation : Str -> Str -> Str -> Maybe Operation
+parseOperation left operator right =
+    case (left, operator, right) of
+        ("acc", "+", amount) ->
+            String.toInt amount |> Maybe.map Add
+
+        (amount, "-", "acc") ->
+            String.toInt amount |> Maybe.map Reflect
+
+        _ ->
+            Nothing
+
+
+parseCondition : List Str -> Maybe Condition
+parseCondition suffix =
+    case suffix of
+        [] ->
+            Just Always
+
+        ["if", "acc", "<", limit] ->
+            String.toInt limit |> Maybe.map Below
+
+        ["if", "acc", ">", limit] ->
+            String.toInt limit |> Maybe.map Above
+
+        _ ->
+            Nothing
+
+
+execute : Instruction -> Int -> Int
+execute instruction value =
+    applies =
+        case instruction.condition of
+            Always ->
+                True
+
+            Below limit ->
+                value < limit
+
+            Above limit ->
+                value > limit
+
+    if applies then
+        case instruction.operation of
+            Add amount ->
+                value + amount
+
+            Reflect amount ->
+                amount - value
+
+    else
+        value
+
+
+{-| Invert the taken branch and clip it to values satisfying the condition.
+On the skipped branch the accumulator is unchanged.
+-}
+predecessors : Instruction -> List Interval -> List Interval
+predecessors instruction outputs =
+    candidates =
+        fold output in outputs into intervals = []
+            fold interval in preimage instruction output into valid = intervals
+                if interval.low < interval.high then
+                    List.append interval valid
+
+                else
+                    valid
+
+    case List.sortWith (fn a b = compare a.low b.low) candidates of
+        [] ->
+            []
+
+        [first, ..rest] ->
+            merged =
+                fold rest into { current = first, finished = [] } with merge
+
+            List.append merged.current merged.finished
+
+
+preimage : Instruction -> Interval -> List Interval
+preimage instruction output =
+    taken =
+        case instruction.operation of
+            Add amount ->
+                { low = output.low - amount, high = output.high - amount }
+
+            Reflect amount ->
+                { low = amount - output.high + 1
+                , high = amount - output.low + 1
+                }
+
+    case instruction.condition of
+        Always ->
+            [taken]
+
+        Below limit ->
+            [ { taken | high = min taken.high limit }
+            , { output | low = max output.low limit }
+            ]
+
+        Above limit ->
+            boundary =
+                limit + 1
+
+            [ { taken | low = max taken.low boundary }
+            , { output | high = min output.high boundary }
+            ]
+
+
+type alias Merge =
+    { current : Interval, finished : List Interval }
+
+
+merge : Interval -> Merge -> Merge
+merge next state =
+    current =
+        state.current
+
+    if next.low <= current.high then
+        { state | current = { current | high = max current.high next.high } }
+
+    else
+        { current = next, finished = List.append current state.finished }
+
+
+expect solve "acc = acc + 2 if acc < 2026" == Ok { location = 2026, itemCount = 2 }
+
+
+expect solve "acc = 4053 - acc if acc > 2026" == Ok { location = 2026, itemCount = 2 }
+
+
+expect solve "acc = acc + 2 if acc > 2026" == Ok { location = 2026, itemCount = 1 }
+
+
+expect solve "acc = acc + 2 unless acc > 2026" == Err (InvalidInstruction 1)
